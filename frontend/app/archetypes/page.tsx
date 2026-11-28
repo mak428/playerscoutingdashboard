@@ -11,6 +11,7 @@ import {
   ArchetypeCount,
 } from "@/lib/api";
 import PlotlyChart from "@/components/PlotlyChart";
+import PitchMap from "@/components/PitchMap";
 
 const POSITIONS = [
   { key: "GK", label: "Goalkeeper" },
@@ -135,8 +136,11 @@ export default function ArchetypesPage() {
             ))}
           </select>
           {currentDescription && (
-            <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-4 text-sm text-slate-300 leading-relaxed">
-              {currentDescription}
+            <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-4 flex items-start gap-4">
+              <p className="flex-1 text-sm text-slate-300 leading-relaxed">
+                {currentDescription}
+              </p>
+              <PitchMap archetype={selectedArchetype} />
             </div>
           )}
         </div>
