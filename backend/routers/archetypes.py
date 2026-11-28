@@ -1,11 +1,14 @@
 import unicodedata
 from functools import lru_cache
-from typing import Optional
+from typing import List, Optional
 
 import pandas as pd
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
-from data_paths import GK_ARCHETYPE, DEF_ARCHETYPE, MID_ARCHETYPE, FWD_ARCHETYPE
+from data_paths import (
+    GK_ARCHETYPE, DEF_ARCHETYPE, MID_ARCHETYPE, FWD_ARCHETYPE,
+    GK_STATS, DEF_STATS, MID_STATS, FWD_STATS,
+)
 
 router = APIRouter()
 
@@ -131,3 +134,65 @@ def get_distribution(position: str = Query(...)):
     counts = df["Ideal Archetype"].value_counts().reset_index()
     counts.columns = ["archetype", "count"]
     return counts.to_dict(orient="records")
+
+
+# ── Player stat comparison ────────────────────────────────────────────────────
+
+# Metrics to include per position group (matches appv2.py + confirmed against CSVs)
+COMPARE_METRICS: dict[str, list[str]] = {
+    "GK":  ["PSxG", "Save%", "#OPA", "Launch%"],
+    "DEF": ["Tkl+Int", "TklW", "Challenges", "Blocks"],
+    "MID": ["Cmp%", "KP", "G+A", "Live", "Carries", "Tkl+Int"],
+    "FWD": ["Gls", "Ast", "npxG", "SoT%", "Head Won%"],
+}
+
+STATS_FILES: dict[str, str] = {
+    "GK":  GK_STATS,
+    "DEF": DEF_STATS,
+    "MID": MID_STATS,
+    "FWD": FWD_STATS,
+}
+
+
+@lru_cache(maxsize=4)
+def _load_stats(position: str) -> pd.DataFrame:
+    return pd.read_csv(STATS_FILES[position])
+
+
+@router.get("/compare-stats")
+def compare_stats(
+    position: str = Query(..., description="Position group: GK | DEF | MID | FWD"),
+    players: List[str] = Query(..., description="List of player names to compare"),
+):
+    """
+    Return key statistics for the given players from the appropriate
+    positional stats CSV. Values are from the 2023-24 season.
+    """
+    pos = position.upper()
+    if pos not in COMPARE_METRICS:
+        raise HTTPException(status_code=400, detail=f"Unknown position group '{pos}'. Use GK, DEF, MID, or FWD.")
+
+    metrics = COMPARE_METRICS[pos]
+    df = _load_stats(pos)
+
+    results = []
+    for player_name in players:
+        # Exact match first
+        row = df[df["Player"] == player_name]
+        if row.empty:
+            # Normalised fallback (handles accented characters)
+            norm = _normalize(player_name)
+            row = df[df["Player"].apply(lambda x: _normalize(x) == norm)]
+
+        if row.empty:
+            stats = {m: None for m in metrics}
+        else:
+            r = row.iloc[0]
+            stats = {
+                m: (float(r[m]) if m in r.index and pd.notna(r[m]) else None)
+                for m in metrics
+            }
+
+        results.append({"player": player_name, "stats": stats})
+
+    return {"position": pos, "metrics": metrics, "players": results}

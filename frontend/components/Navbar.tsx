@@ -19,7 +19,7 @@ export default function Navbar() {
       <div className="max-w-7xl mx-auto px-4 flex items-center gap-2 h-14">
         <Link href="/" className="mr-4 flex items-center gap-2 text-emerald-400 font-bold text-lg">
           <span>⚽</span>
-          <span className="hidden sm:inline">Soccer Dashboard</span>
+          <span className="hidden sm:inline">Player Scouting Dashboard</span>
         </Link>
         <div className="flex gap-1">
           {links.map(({ href, label }) => {
